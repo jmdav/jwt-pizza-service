@@ -382,6 +382,7 @@ class DB {
     const allowedIdentifiers = {
       menu: ['id'],
       franchise: ['name'],
+      user: ['email'],
     };
     if (!allowedIdentifiers[table]?.includes(key)) {
       throw new Error('Invalid database identifier');
