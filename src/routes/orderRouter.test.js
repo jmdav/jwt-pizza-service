@@ -134,12 +134,17 @@ test('a diner can create an order and send it to the factory', async () => {
     .send({
       franchiseId: franchise.id,
       storeId: store.id,
-      items: [{ menuId: menuItem.id, description: 'order router test pizza', price: 12.34 }],
+      items: [{ menuId: menuItem.id, description: 'forged description', price: 0.00001 }],
     });
 
   expect(response.status).toBe(200);
   expect(response.body).toMatchObject({
-    order: { id: expect.any(Number), franchiseId: franchise.id, storeId: store.id },
+    order: {
+      id: expect.any(Number),
+      franchiseId: franchise.id,
+      storeId: store.id,
+      items: [{ menuId: menuItem.id, description: menuItem.title, price: menuItem.price }],
+    },
     followLinkToEndChaos: 'https://factory.test/report',
     jwt: 'factory-test-jwt',
   });
@@ -148,6 +153,8 @@ test('a diner can create an order and send it to the factory', async () => {
     `${config.factory.url}/api/order`,
     expect.objectContaining({ method: 'POST', body: expect.stringContaining(`"id":${diner.id}`) })
   );
+  const factoryOrder = JSON.parse(global.fetch.mock.calls[0][1].body).order;
+  expect(factoryOrder.items).toEqual([{ menuId: menuItem.id, description: menuItem.title, price: menuItem.price }]);
 });
 
 test('orders require authentication', async () => {
