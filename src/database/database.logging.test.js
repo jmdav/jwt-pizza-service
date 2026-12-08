@@ -1,4 +1,4 @@
-jest.mock('../config.js', () => ({ db: { connection: { database: 'pizza' } } }));
+jest.mock('../config.js', () => ({ db: { connection: { database: 'pizza' } } }), { virtual: true });
 jest.mock('../logger.js', () => ({ dbLogger: jest.fn() }));
 jest.mock('mysql2/promise', () => ({ createConnection: jest.fn().mockResolvedValue({
   execute: jest.fn().mockResolvedValue([[{ SCHEMA_NAME: 'pizza' }]]),
@@ -43,11 +43,11 @@ test('logs ID lookups and schema checks through the shared helper', async () => 
 
 test('logs database selection and initialization while retaining text queries', async () => {
   const connection = await DB._getConnection();
-  expect(logger.dbLogger).toHaveBeenCalledWith('USE pizza');
-  expect(connection.query).toHaveBeenCalledWith('USE pizza', undefined);
+  expect(logger.dbLogger).toHaveBeenCalledWith('USE `pizza`');
+  expect(connection.query).toHaveBeenCalledWith('USE `pizza`', undefined);
   jest.clearAllMocks();
   await DB.initializeDatabase();
-  expect(logger.dbLogger).toHaveBeenCalledWith('CREATE DATABASE IF NOT EXISTS pizza');
+  expect(logger.dbLogger).toHaveBeenCalledWith('CREATE DATABASE IF NOT EXISTS `pizza`');
   expect(logger.dbLogger).toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE IF NOT EXISTS'));
   expect(logger.dbLogger).toHaveBeenCalledTimes(connection.execute.mock.calls.length + connection.query.mock.calls.length);
   expect(mysql.createConnection).toHaveBeenCalledTimes(1);

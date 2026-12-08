@@ -153,7 +153,8 @@ test('a diner can create an order and send it to the factory', async () => {
     `${config.factory.url}/api/order`,
     expect.objectContaining({ method: 'POST', body: expect.stringContaining(`"id":${diner.id}`) })
   );
-  const factoryOrder = JSON.parse(global.fetch.mock.calls[0][1].body).order;
+  const factoryCall = global.fetch.mock.calls.find(([url]) => url === `${config.factory.url}/api/order`);
+  const factoryOrder = JSON.parse(factoryCall[1].body).order;
   expect(factoryOrder.items).toEqual([{ menuId: menuItem.id, description: menuItem.title, price: menuItem.price }]);
 });
 
