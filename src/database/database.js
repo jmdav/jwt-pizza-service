@@ -97,22 +97,31 @@ class DB {
   async updateUser(userId, name, email, password) {
     const connection = await this.getConnection();
     try {
-      const params = [];
+      const assignments = [];
+      const values = [];
       if (password) {
         const hashedPassword = await bcrypt.hash(password, 10);
-        params.push(`password='${hashedPassword}'`);
+        assignments.push('password=?');
+        values.push(hashedPassword);
       }
       if (email) {
-        params.push(`email='${email}'`);
+        assignments.push('email=?');
+        values.push(email);
       }
       if (name) {
-        params.push(`name='${name}'`);
+        assignments.push('name=?');
+        values.push(name);
       }
-      if (params.length > 0) {
-        const query = `UPDATE user SET ${params.join(', ')} WHERE id=${userId}`;
-        await this.query(connection, query);
+      if (assignments.length > 0) {
+        values.push(userId);
+        await this.query(connection, `UPDATE user SET ${assignments.join(', ')} WHERE id=?`, values);
       }
-      return this.getUser(email, password);
+
+      const rows = await this.query(connection, 'SELECT email FROM user WHERE id=?', [userId]);
+      if (rows.length === 0) {
+        throw new StatusCodeError('unknown user', 404);
+      }
+      return this.getUser(rows[0].email);
     } finally {
       connection.end();
     }
@@ -184,7 +193,7 @@ class DB {
     const connection = await this.getConnection();
     try {
       const offset = this.getOffset(page, config.db.listPerPage);
-      const orders = await this.query(connection, `SELECT id, franchiseId, storeId, date FROM dinerOrder WHERE dinerId=? LIMIT ${offset},${config.db.listPerPage}`, [user.id]);
+      const orders = await this.query(connection, 'SELECT id, franchiseId, storeId, date FROM dinerOrder WHERE dinerId=? LIMIT ?, ?', [user.id, offset, config.db.listPerPage]);
       for (const order of orders) {
         let items = await this.query(connection, `SELECT id, menuId, description, price FROM orderItem WHERE orderId=?`, [order.id]);
         order.items = items;
@@ -260,7 +269,7 @@ class DB {
     nameFilter = nameFilter.replace(/\*/g, '%');
 
     try {
-      let franchises = await this.query(connection, `SELECT id, name FROM franchise WHERE name LIKE ? LIMIT ${limit + 1} OFFSET ${offset}`, [nameFilter]);
+      let franchises = await this.query(connection, 'SELECT id, name FROM franchise WHERE name LIKE ? LIMIT ? OFFSET ?', [nameFilter, limit + 1, offset]);
 
       const more = franchises.length > limit;
       if (more) {
@@ -289,7 +298,8 @@ class DB {
       }
 
       franchiseIds = franchiseIds.map((v) => v.objectId);
-      const franchises = await this.query(connection, `SELECT id, name FROM franchise WHERE id in (${franchiseIds.join(',')})`);
+      const placeholders = franchiseIds.map(() => '?').join(',');
+      const franchises = await this.query(connection, `SELECT id, name FROM franchise WHERE id IN (${placeholders})`, franchiseIds);
       for (const franchise of franchises) {
         await this.getFranchise(franchise);
       }
@@ -350,6 +360,13 @@ class DB {
   }
 
   async getID(connection, key, value, table) {
+    const allowedIdentifiers = {
+      menu: ['id'],
+      franchise: ['name'],
+    };
+    if (!allowedIdentifiers[table]?.includes(key)) {
+      throw new Error('Invalid database identifier');
+    }
     const rows = await this.query(connection, `SELECT id FROM ${table} WHERE ${key}=?`, [value]);
     if (rows.length > 0) {
       return rows[0].id;
@@ -364,6 +381,10 @@ class DB {
   }
 
   async _getConnection(setUse = true) {
+    const database = config.db.connection.database;
+    if (!/^[A-Za-z0-9_]+$/.test(database)) {
+      throw new Error('Invalid database name');
+    }
     const connection = await mysql.createConnection({
       host: config.db.connection.host,
       user: config.db.connection.user,
@@ -372,20 +393,24 @@ class DB {
       decimalNumbers: true,
     });
     if (setUse) {
-      await this.query(connection, `USE ${config.db.connection.database}`, undefined, 'query');
+      await this.query(connection, `USE \`${database}\``, undefined, 'query');
     }
     return connection;
   }
 
   async initializeDatabase() {
     try {
+      const database = config.db.connection.database;
+      if (!/^[A-Za-z0-9_]+$/.test(database)) {
+        throw new Error('Invalid database name');
+      }
       const connection = await this._getConnection(false);
       try {
         const dbExists = await this.checkDatabaseExists(connection);
         console.log(dbExists ? 'Database exists' : 'Database does not exist, creating it');
 
-        await this.query(connection, `CREATE DATABASE IF NOT EXISTS ${config.db.connection.database}`, undefined, 'query');
-        await this.query(connection, `USE ${config.db.connection.database}`, undefined, 'query');
+        await this.query(connection, `CREATE DATABASE IF NOT EXISTS \`${database}\``, undefined, 'query');
+        await this.query(connection, `USE \`${database}\``, undefined, 'query');
 
         if (!dbExists) {
           console.log('Successfully created database');
