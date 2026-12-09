@@ -7,6 +7,7 @@ const version = require('./version.json');
 const config = require('./config.js');
 const metrics = require('./metrics.js');
 const logger = require('./logger.js');
+const { StatusCodeError } = require('./endpointHelper.js');
 
 const app = express();
 app.use(logger.httpLogger);
@@ -54,7 +55,9 @@ app.use('*', (req, res) => {
 app.use((err, req, res, next) => {
   logger.unhandledErrorLogger(err, { method: req.method, path: req.originalUrl.split('?')[0] });
   if (res.headersSent) return next(err);
-  res.status(err.statusCode ?? 500).json({ message: err.message, stack: err.stack });
+  const statusCode = err.statusCode ?? 500;
+  const message = statusCode >= 500 && !(err instanceof StatusCodeError) ? 'Internal server error' : err.message;
+  res.status(statusCode).json({ message });
 });
 
 module.exports = app;

@@ -16,6 +16,7 @@ const app = require('./service.js');
 const logger = require('./logger.js');
 const config = require('./config.js');
 const { DB } = require('./database/database.js');
+const { StatusCodeError } = require('./endpointHelper.js');
 const originalFetch = global.fetch;
 
 beforeEach(() => {
@@ -59,16 +60,20 @@ test('logs parser errors before routing', async () => {
   expect(JSON.parse(events[0].values[0][1])).toMatchObject({ statusCode: 400, method: 'POST', path: '/api/auth' });
 });
 
-test('logs rejected route handlers as errors', async () => {
-  DB.getMenu.mockRejectedValueOnce(new Error('database unavailable'));
+test.each([
+  [new StatusCodeError('menu unavailable', 404), 404, 'menu unavailable', 'warn'],
+  [new Error('database unavailable at /srv/pizza/database.js'), 500, 'Internal server error', 'error'],
+])('logs rejected route handlers and returns a safe response for %s', async (error, statusCode, message, logLevel) => {
+  DB.getMenu.mockRejectedValueOnce(error);
   const response = await request(app).get('/api/order/menu');
-  expect(response.status).toBe(500);
+  expect(response.status).toBe(statusCode);
+  expect(response.body).toEqual({ message });
   const events = global.fetch.mock.calls.map(([, options]) => JSON.parse(options.body).streams[0]);
   expect(events.filter(({ stream }) => stream.type === 'unhandledError')).toHaveLength(1);
   const errorEntry = JSON.parse(events.find(({ stream }) => stream.type === 'unhandledError').values[0][1]);
-  expect(errorEntry).toMatchObject({ message: 'database unavailable', stack: expect.stringContaining('database unavailable'), method: 'GET', path: '/api/order/menu' });
+  expect(errorEntry).toMatchObject({ message: error.message, stack: expect.stringContaining(error.message), method: 'GET', path: '/api/order/menu' });
   const event = { streams: [events.find(({ stream }) => stream.type === 'http')] };
-  expect(event.streams[0].stream.level).toBe('error');
+  expect(event.streams[0].stream.level).toBe(logLevel);
   expect(JSON.parse(event.streams[0].values[0][1]).path).toBe('/api/order/menu');
 });
 
