@@ -169,7 +169,7 @@ test('orders can be added and retrieved with their items', async () => {
     expect.arrayContaining([
       expect.objectContaining({
         id: order.id,
-        items: [expect.objectContaining({ menuId: menuItem.id, description: 'test order item', price: 10 })],
+        items: [expect.objectContaining({ menuId: menuItem.id, description: menuItem.title, price: menuItem.price })],
       }),
     ])
   );
